@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, patch
 import urllib.error
 
 from pulse_check import (
@@ -54,10 +54,8 @@ class TestValidation(unittest.TestCase):
 class TestProbeOnce(unittest.TestCase):
     @patch("pulse_check.urllib.request.urlopen")
     def test_successful_response(self, mock_urlopen):
-        response = Mock()
+        response = MagicMock()
         response.status = 200
-        response.__enter__ = Mock(return_value=response)
-        response.__exit__ = Mock(return_value=False)
         mock_urlopen.return_value = response
 
         ok, elapsed, error = probe_once("https://example.com", 1.0)
