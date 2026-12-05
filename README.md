@@ -55,6 +55,25 @@ python pulse_check.py https://api.github.com -n 5 -t 3
 python pulse_check.py https://api.github.com --json
 ```
 
+JSON 输出是一个数组，每个目标对应一个对象，字段包括 `url`、`requests`、`success_rate`、`avg_ms`、`p95_ms`、`min_ms`、`max_ms`、`status`、`failed_requests` 和 `errors`。无成功请求时，延迟字段为 JSON 的 `null`。示例（数值仅用于说明格式，并非实测结果）：
+
+```json
+[
+  {
+    "url": "https://api.example.com/health",
+    "requests": 5,
+    "success_rate": 80.0,
+    "avg_ms": 42.18,
+    "p95_ms": 51.7,
+    "min_ms": 35.2,
+    "max_ms": 51.7,
+    "status": "DEGRADED",
+    "failed_requests": 1,
+    "errors": ["请求超时"]
+  }
+]
+```
+
 ## 输出指标说明
 
 | 指标 | 含义 |
@@ -94,6 +113,12 @@ GitHub Actions 会在向 `main` 分支推送代码或提交 Pull Request 时自�
 ## 项目范围与注意事项
 
 PulseCheck 适合轻量级可用性检查和基础延迟观察，不是专业压力测试工具，也不提供持续后台监控、历史数据存储或告警服务。请只对你拥有或获准测试的服务进行探测，并合理设置请求次数和频率。工具只请求你明确提供的 HTTP/HTTPS URL，不进行端口扫描或主机发现；URL 不允许嵌入用户名或密码，也不会自动跟随重定向。
+
+## 贡献与安全问题
+
+欢迎通过 Pull Request 提交修复或改进。提交前请先运行上面的测试命令，并在变更说明中写明修改内容、测试方式及可能影响。安全问题请优先通过 GitHub 仓库提供的私密漏洞报告渠道联系维护者（如果该仓库已启用）；在未确认修复前，请不要公开发布可被直接利用的细节。请勿提交真实凭据、令牌或个人数据。
+
+更多说明见 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [SECURITY.md](SECURITY.md)。
 
 ## License
 
