@@ -138,18 +138,21 @@ def benchmark_url(url: str, count: int, timeout: float) -> EndpointReport:
 
 def print_table(reports: List[EndpointReport]) -> None:
     """在终端输出监控报表。"""
-    header = f"{'STATUS':<10} {'SUCCESS':<9} {'FAIL':<5} {'AVG(ms)':<10} {'P95(ms)':<10} ENDPOINT"
+    header = f"{'STATUS':<10} {'SUCCESS':<9} {'FAIL':<5} {'AVG(ms)':<10} {'P95(ms)':<10} {'MIN(ms)':<10} {'MAX(ms)':<10} ENDPOINT"
     print("\n" + header)
     print("-" * (len(header) + 20))
     for report in reports:
         avg_str = f"{report.avg_ms:.1f}" if report.avg_ms is not None else "N/A"
         p95_str = f"{report.p95_ms:.1f}" if report.p95_ms is not None else "N/A"
+        min_str = f"{report.min_ms:.1f}" if report.min_ms is not None else "N/A"
+        max_str = f"{report.max_ms:.1f}" if report.max_ms is not None else "N/A"
         icon = "🟢" if report.status == "HEALTHY" else (
             "🟡" if report.status == "DEGRADED" else "🔴"
         )
         print(
             f"{icon} {report.status:<8} {report.success_rate:>6.1f}% "
-            f"{report.failed_requests:>5} {avg_str:<10} {p95_str:<10} {report.url}"
+            f"{report.failed_requests:>5} {avg_str:<10} {p95_str:<10} "
+            f"{min_str:<10} {max_str:<10} {report.url}"
         )
         for error in report.errors:
             print(f"    Error: {error}")
