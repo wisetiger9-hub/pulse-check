@@ -52,6 +52,16 @@ class TestValidation(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_url(url)
 
+
+    def test_rejects_invalid_port(self):
+        for url in ("http://example.com:99999", "http://example.com:abc"):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    validate_url(url)
+
+    def test_accepts_ipv6_literal(self):
+        validate_url("http://[::1]:8080/health")
+
     def test_benchmark_rejects_zero_count(self):
         with self.assertRaises(ValueError):
             benchmark_url("https://example.com", 0, 1.0)
@@ -85,6 +95,20 @@ class TestProbeOnce(unittest.TestCase):
         self.assertFalse(ok)
         self.assertGreaterEqual(elapsed, 0)
         self.assertIn("503", error)
+
+
+    @patch("pulse_check.urllib.request.build_opener")
+    def test_redirect_response_is_reachable_without_following(self, mock_urlopen):
+        mock_urlopen.return_value.open.side_effect = urllib.error.HTTPError(
+            "https://example.com", 302, "Found",
+            {"Location": "https://other.example/"}, None
+        )
+
+        ok, elapsed, error = probe_once("https://example.com", 1.0)
+
+        self.assertTrue(ok)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertIsNone(error)
 
     @patch("pulse_check.urllib.request.build_opener")
     def test_timeout_is_reported(self, mock_urlopen):
