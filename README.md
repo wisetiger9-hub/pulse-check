@@ -31,6 +31,15 @@ git clone https://github.com/wisetiger9-hub/pulse-check.git
 cd pulse-check
 ```
 
+安装为命令行工具（需要 Python 3.8+ 和 pip）：
+
+```bash
+python -m pip install .
+pulse-check https://api.github.com
+```
+
+也可以不安装，直接运行脚本：
+
 监测一个网站：
 
 ```bash
