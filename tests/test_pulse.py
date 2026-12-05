@@ -54,8 +54,12 @@ class TestValidation(unittest.TestCase):
 class TestProbeOnce(unittest.TestCase):
     @patch("pulse_check.urllib.request.urlopen")
     def test_successful_response(self, mock_urlopen):
+        # urlopen 返回的对象会被 with 语句进入；让 __enter__ 返回同一个响应，
+        # 这样测试中的 status 与真实 HTTPResponse 的使用方式一致。
         response = MagicMock()
         response.status = 200
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
         mock_urlopen.return_value = response
 
         ok, elapsed, error = probe_once("https://example.com", 1.0)
