@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pulse-check"
+version = "0.1.0"
+description = "A lightweight HTTP/HTTPS availability and latency checker"
+readme = "README.md"
+requires-python = ">=3.10"
+keywords = ["http", "api", "latency", "availability", "monitoring"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: System :: Monitoring",
+]
+dependencies = []
+
+[project.scripts]
+pulse-check = "pulse_check:main"
+
+[tool.setuptools]
+py-modules = ["pulse_check"]
