@@ -12,6 +12,9 @@ from dataclasses import asdict, dataclass
 from typing import List, Optional, Tuple
 
 
+MAX_REQUESTS = 1000
+
+
 @dataclass
 class EndpointReport:
     url: str
@@ -45,8 +48,8 @@ def validate_url(url: str) -> None:
 
 
 def validate_options(count: int, timeout: float) -> None:
-    if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
-        raise ValueError("探测次数必须是大于 0 的整数")
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_REQUESTS:
+        raise ValueError("每个目标的探测次数必须在 1 到 {} 之间".format(MAX_REQUESTS))
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
         raise ValueError("超时时间必须是大于 0 的有限数字")
     if not math.isfinite(timeout) or timeout <= 0:
@@ -71,9 +74,12 @@ def probe_once(url: str, timeout: float) -> Tuple[bool, float, Optional[str]]:
             return False, elapsed_ms, "HTTP {}".format(resp.status)
     except urllib.error.HTTPError as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
-        if 300 <= exc.code < 400:
-            return True, elapsed_ms, None
-        return False, elapsed_ms, "HTTP {} {}".format(exc.code, exc.reason)
+        try:
+            if 300 <= exc.code < 400:
+                return True, elapsed_ms, None
+            return False, elapsed_ms, "HTTP {} {}".format(exc.code, exc.reason)
+        finally:
+            exc.close()
     except urllib.error.URLError as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
         reason = getattr(exc, "reason", exc)
@@ -177,7 +183,7 @@ def print_table(reports: List[EndpointReport]) -> None:
     print()
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(
         description="轻量级 HTTP/API 可用性与延迟监测工具"
     )
@@ -187,7 +193,7 @@ def main() -> None:
     )
     parser.add_argument(
         "-n", "--count", type=int, default=5,
-        help="每个 URL 的探测次数（默认 5）",
+        help="每个 URL 的探测次数（默认 5，范围 1-{}）".format(MAX_REQUESTS),
     )
     parser.add_argument(
         "-t", "--timeout", type=float, default=5.0,
@@ -220,6 +226,9 @@ def main() -> None:
     else:
         print_table(reports)
 
+    # 让 CI、Shell 和其他自动化程序能可靠判断监测结果。
+    return 0 if all(report.status == "HEALTHY" for report in reports) else 1
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
