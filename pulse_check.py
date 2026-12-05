@@ -40,7 +40,7 @@ def validate_url(url: str) -> None:
 
 
 def validate_options(count: int, timeout: float) -> None:
-    if count <= 0:
+    if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
         raise ValueError("探测次数必须是大于 0 的整数")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("超时时间必须是大于 0 的有限数字")
