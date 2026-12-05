@@ -28,8 +28,8 @@ class TestCalculateP95(unittest.TestCase):
 
 
 class TestValidation(unittest.TestCase):
-    def test_rejects_zero_or_negative_count(self):
-        for count in (0, -1):
+    def test_rejects_zero_negative_or_non_integer_count(self):
+        for count in (0, -1, 1.5, True):
             with self.subTest(count=count):
                 with self.assertRaises(ValueError):
                     validate_options(count, 1.0)
