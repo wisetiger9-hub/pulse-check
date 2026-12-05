@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass
 from typing import List, Optional, Tuple
 
 
+__version__ = "0.1.0"
 MAX_REQUESTS = 1000
 
 
@@ -186,6 +187,9 @@ def print_table(reports: List[EndpointReport]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="轻量级 HTTP/API 可用性与延迟监测工具"
+    )
+    parser.add_argument(
+        "--version", action="version", version="PulseCheck {}".format(__version__),
     )
     parser.add_argument(
         "urls", nargs="+",
