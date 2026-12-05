@@ -1,7 +1,7 @@
 # ⚡ PulseCheck
 
 ![CI Status](https://github.com/wisetiger9-hub/pulse-check/actions/workflows/ci.yml/badge.svg)
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Dependencies](https://img.shields.io/badge/Dependencies-Zero-brightgreen)
 
@@ -19,7 +19,7 @@ PulseCheck 是一个轻量级、零第三方依赖的 **HTTP/API 可用性与延
 
 ## 环境要求
 
-- Python 3.8 或更高版本（CI 自动测试覆盖 Python 3.10–3.13）
+- Python 3.10 或更高版本（CI 自动测试覆盖 Python 3.10–3.13）
 - 可访问目标 HTTP/HTTPS 服务的网络连接
 
 ## 快速开始
@@ -31,7 +31,7 @@ git clone https://github.com/wisetiger9-hub/pulse-check.git
 cd pulse-check
 ```
 
-安装为命令行工具（需要 Python 3.8+ 和 pip）：
+安装为命令行工具（需要 Python 3.10+ 和 pip）：
 
 ```bash
 python -m pip install .
