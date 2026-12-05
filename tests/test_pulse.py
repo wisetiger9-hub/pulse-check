@@ -1,14 +1,123 @@
 import unittest
-from pulse_check import calculate_p95
+from unittest.mock import Mock, patch
+import urllib.error
+
+from pulse_check import (
+    benchmark_url,
+    calculate_p95,
+    probe_once,
+    validate_options,
+    validate_url,
+)
 
 
-class TestPulseCheck(unittest.TestCase):
+class TestCalculateP95(unittest.TestCase):
     def test_p95_single_value(self):
         self.assertEqual(calculate_p95([120.5]), 120.5)
 
-    def test_p95_multiple_values(self):
+    def test_p95_uses_nearest_rank(self):
         data = [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0]
-        self.assertEqual(calculate_p95(data), 90.0)
+        self.assertEqual(calculate_p95(data), 100.0)
+
+    def test_p95_is_order_independent(self):
+        self.assertEqual(calculate_p95([30.0, 10.0, 20.0]), 30.0)
+
+    def test_p95_rejects_empty_data(self):
+        with self.assertRaises(ValueError):
+            calculate_p95([])
+
+
+class TestValidation(unittest.TestCase):
+    def test_rejects_zero_or_negative_count(self):
+        for count in (0, -1):
+            with self.subTest(count=count):
+                with self.assertRaises(ValueError):
+                    validate_options(count, 1.0)
+
+    def test_rejects_non_positive_or_infinite_timeout(self):
+        for timeout in (0, -1, float("inf"), float("nan")):
+            with self.subTest(timeout=timeout):
+                with self.assertRaises(ValueError):
+                    validate_options(1, timeout)
+
+    def test_rejects_invalid_urls(self):
+        for url in ("", "example.com", "ftp://example.com", "http://"):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    validate_url(url)
+
+    def test_benchmark_rejects_zero_count(self):
+        with self.assertRaises(ValueError):
+            benchmark_url("https://example.com", 0, 1.0)
+
+
+class TestProbeOnce(unittest.TestCase):
+    @patch("pulse_check.urllib.request.urlopen")
+    def test_successful_response(self, mock_urlopen):
+        response = Mock()
+        response.status = 200
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        mock_urlopen.return_value = response
+
+        ok, elapsed, error = probe_once("https://example.com", 1.0)
+
+        self.assertTrue(ok)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertIsNone(error)
+
+    @patch("pulse_check.urllib.request.urlopen")
+    def test_http_error_is_reported(self, mock_urlopen):
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "https://example.com", 503, "Service Unavailable", {}, None
+        )
+
+        ok, elapsed, error = probe_once("https://example.com", 1.0)
+
+        self.assertFalse(ok)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertIn("503", error)
+
+    @patch("pulse_check.urllib.request.urlopen")
+    def test_timeout_is_reported(self, mock_urlopen):
+        mock_urlopen.side_effect = TimeoutError()
+
+        ok, elapsed, error = probe_once("https://example.com", 0.01)
+
+        self.assertFalse(ok)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertEqual(error, "请求超时")
+
+
+class TestBenchmark(unittest.TestCase):
+    @patch("pulse_check.probe_once")
+    def test_report_separates_success_and_failure(self, mock_probe):
+        mock_probe.side_effect = [
+            (True, 10.0, None),
+            (False, 20.0, "请求超时"),
+            (True, 30.0, None),
+        ]
+
+        report = benchmark_url("https://example.com", 3, 1.0)
+
+        self.assertEqual(report.requests, 3)
+        self.assertEqual(report.success_rate, 66.7)
+        self.assertEqual(report.failed_requests, 1)
+        self.assertEqual(report.status, "DEGRADED")
+        self.assertEqual(report.avg_ms, 20.0)
+        self.assertEqual(report.errors, ["请求超时"])
+
+    @patch("pulse_check.probe_once")
+    def test_report_is_down_when_all_requests_fail(self, mock_probe):
+        mock_probe.return_value = (False, 10.0, "请求超时")
+
+        report = benchmark_url("https://example.com", 2, 1.0)
+
+        self.assertEqual(report.status, "DOWN")
+        self.assertEqual(report.success_rate, 0.0)
+        self.assertIsNone(report.avg_ms)
+        self.assertEqual(report.failed_requests, 2)
+        self.assertEqual(report.errors, ["请求超时"])
 
 
 if __name__ == "__main__":
