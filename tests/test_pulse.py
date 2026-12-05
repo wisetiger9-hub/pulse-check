@@ -188,6 +188,17 @@ class TestPrintTable(unittest.TestCase):
 
 
 
+class TestCliVersion(unittest.TestCase):
+    def test_version_flag_prints_version_and_exits(self):
+        output = io.StringIO()
+        with patch("sys.argv", ["pulse-check", "--version"]):
+            with redirect_stdout(output):
+                with self.assertRaises(SystemExit) as exc:
+                    main()
+        self.assertEqual(exc.exception.code, 0)
+        self.assertIn("PulseCheck 0.1.0", output.getvalue())
+
+
 class TestCliExitStatus(unittest.TestCase):
     @patch("pulse_check.benchmark_url")
     @patch("pulse_check.print_table")
