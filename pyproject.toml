@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pulse-check"
 version = "0.1.0"
-description = "A lightweight HTTP/HTTPS availability and latency checker"
+description = "Bounded HTTP/HTTPS availability and latency checks from the command line"
 readme = "README.md"
 requires-python = ">=3.10"
 keywords = ["http", "api", "latency", "availability", "monitoring"]
