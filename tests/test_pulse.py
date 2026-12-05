@@ -1,8 +1,10 @@
 import io
+import threading
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import MagicMock, patch
 import urllib.error
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from pulse_check import (
     benchmark_url,
@@ -38,13 +40,14 @@ class TestValidation(unittest.TestCase):
                     validate_options(count, 1.0)
 
     def test_rejects_non_positive_or_infinite_timeout(self):
-        for timeout in (0, -1, float("inf"), float("nan")):
+        for timeout in (0, -1, float("inf"), float("nan"), "1", True, None):
             with self.subTest(timeout=timeout):
                 with self.assertRaises(ValueError):
                     validate_options(1, timeout)
 
     def test_rejects_invalid_urls(self):
-        for url in ("", "example.com", "ftp://example.com", "http://"):
+        for url in ("", "example.com", "ftp://example.com", "http://",
+                    "https://user:secret@example.com", "https://example.com/a b"):
             with self.subTest(url=url):
                 with self.assertRaises(ValueError):
                     validate_url(url)
@@ -142,6 +145,63 @@ class TestPrintTable(unittest.TestCase):
         self.assertIn("12.0", output.getvalue())
         self.assertIn("28.0", output.getvalue())
 
+
+
+class _LocalHandler(BaseHTTPRequestHandler):
+    ok_hits = 0
+
+    def do_GET(self):
+        if self.path == "/ok":
+            type(self).ok_hits += 1
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+        elif self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/ok")
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def log_message(self, format, *args):
+        pass
+
+
+class TestLocalHttpIntegration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        _LocalHandler.ok_hits = 0
+        cls.server = HTTPServer(("127.0.0.1", 0), _LocalHandler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base_url = "http://127.0.0.1:{}".format(cls.server.server_port)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+
+    def test_real_local_http_request(self):
+        ok, elapsed, error = probe_once(self.base_url + "/ok", 2.0)
+        self.assertTrue(ok)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertIsNone(error)
+
+    def test_redirect_is_reported_without_following_location(self):
+        before = _LocalHandler.ok_hits
+        ok, elapsed, error = probe_once(self.base_url + "/redirect", 2.0)
+        self.assertTrue(ok)
+        self.assertGreaterEqual(elapsed, 0)
+        self.assertIsNone(error)
+        self.assertEqual(_LocalHandler.ok_hits, before)
+
+    def test_benchmark_against_local_http_server(self):
+        report = benchmark_url(self.base_url + "/ok", 3, 2.0)
+        self.assertEqual(report.requests, 3)
+        self.assertEqual(report.success_rate, 100.0)
+        self.assertEqual(report.status, "HEALTHY")
 
 if __name__ == "__main__":
     unittest.main()
