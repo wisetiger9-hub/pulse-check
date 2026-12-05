@@ -1,4 +1,6 @@
+import io
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import MagicMock, patch
 import urllib.error
 
@@ -6,6 +8,7 @@ from pulse_check import (
     benchmark_url,
     calculate_p95,
     probe_once,
+    print_table,
     validate_options,
     validate_url,
 )
@@ -120,6 +123,24 @@ class TestBenchmark(unittest.TestCase):
         self.assertIsNone(report.avg_ms)
         self.assertEqual(report.failed_requests, 2)
         self.assertEqual(report.errors, ["请求超时"])
+
+
+class TestPrintTable(unittest.TestCase):
+    @patch("pulse_check.probe_once")
+    def test_table_includes_min_and_max_latency(self, mock_probe):
+        mock_probe.side_effect = [
+            (True, 12.0, None),
+            (True, 28.0, None),
+        ]
+        report = benchmark_url("https://example.com", 2, 1.0)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            print_table([report])
+
+        self.assertIn("MIN(ms)", output.getvalue())
+        self.assertIn("MAX(ms)", output.getvalue())
+        self.assertIn("12.0", output.getvalue())
+        self.assertIn("28.0", output.getvalue())
 
 
 if __name__ == "__main__":
