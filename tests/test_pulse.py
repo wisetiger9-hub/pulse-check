@@ -58,7 +58,7 @@ class TestValidation(unittest.TestCase):
 
 
 class TestProbeOnce(unittest.TestCase):
-    @patch("pulse_check.urllib.request.urlopen")
+    @patch("pulse_check.urllib.request.build_opener")
     def test_successful_response(self, mock_urlopen):
         # urlopen 返回的对象会被 with 语句进入；让 __enter__ 返回同一个响应，
         # 这样测试中的 status 与真实 HTTPResponse 的使用方式一致。
@@ -66,7 +66,7 @@ class TestProbeOnce(unittest.TestCase):
         response.status = 200
         response.__enter__.return_value = response
         response.__exit__.return_value = False
-        mock_urlopen.return_value = response
+        mock_urlopen.return_value.open.return_value = response
 
         ok, elapsed, error = probe_once("https://example.com", 1.0)
 
@@ -74,9 +74,9 @@ class TestProbeOnce(unittest.TestCase):
         self.assertGreaterEqual(elapsed, 0)
         self.assertIsNone(error)
 
-    @patch("pulse_check.urllib.request.urlopen")
+    @patch("pulse_check.urllib.request.build_opener")
     def test_http_error_is_reported(self, mock_urlopen):
-        mock_urlopen.side_effect = urllib.error.HTTPError(
+        mock_urlopen.return_value.open.side_effect = urllib.error.HTTPError(
             "https://example.com", 503, "Service Unavailable", {}, None
         )
 
@@ -86,9 +86,9 @@ class TestProbeOnce(unittest.TestCase):
         self.assertGreaterEqual(elapsed, 0)
         self.assertIn("503", error)
 
-    @patch("pulse_check.urllib.request.urlopen")
+    @patch("pulse_check.urllib.request.build_opener")
     def test_timeout_is_reported(self, mock_urlopen):
-        mock_urlopen.side_effect = TimeoutError()
+        mock_urlopen.return_value.open.side_effect = TimeoutError()
 
         ok, elapsed, error = probe_once("https://example.com", 0.01)
 
