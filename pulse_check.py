@@ -1,4 +1,5 @@
 import argparse
+import http.client
 import json
 import math
 import statistics
@@ -37,11 +38,17 @@ def validate_url(url: str) -> None:
         raise ValueError("URL 格式无效") from exc
     if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
         raise ValueError("URL 必须以 http:// 或 https:// 开头，并包含有效主机名")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("URL 不允许包含用户名或密码")
+    if any(char.isspace() or ord(char) < 32 for char in url):
+        raise ValueError("URL 不能包含空白字符或控制字符")
 
 
 def validate_options(count: int, timeout: float) -> None:
     if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
         raise ValueError("探测次数必须是大于 0 的整数")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        raise ValueError("超时时间必须是大于 0 的有限数字")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("超时时间必须是大于 0 的有限数字")
 
@@ -55,13 +62,17 @@ def probe_once(url: str, timeout: float) -> Tuple[bool, float, Optional[str]]:
             headers={"User-Agent": "PulseCheck/1.0"},
             method="GET",
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        # 不自动跟随重定向，避免探测请求访问用户未输入的其他主机。
+        opener = urllib.request.build_opener(_NoRedirectHandler)
+        with opener.open(req, timeout=timeout) as resp:
             elapsed_ms = (time.perf_counter() - start) * 1000
             if 200 <= resp.status < 400:
                 return True, elapsed_ms, None
             return False, elapsed_ms, "HTTP {}".format(resp.status)
     except urllib.error.HTTPError as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
+        if 300 <= exc.code < 400:
+            return True, elapsed_ms, None
         return False, elapsed_ms, "HTTP {} {}".format(exc.code, exc.reason)
     except urllib.error.URLError as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
@@ -74,9 +85,16 @@ def probe_once(url: str, timeout: float) -> Tuple[bool, float, Optional[str]]:
     except (TimeoutError,):
         elapsed_ms = (time.perf_counter() - start) * 1000
         return False, elapsed_ms, "请求超时"
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
         return False, elapsed_ms, "请求错误: {}".format(exc)
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """将重定向响应交给调用方，不访问 Location 指向的地址。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def calculate_p95(latencies: List[float]) -> float:
