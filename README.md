@@ -1,4 +1,10 @@
-# ⚡ PulseCheck
+# PulseCheck
+
+**Lightweight HTTP/API health and latency checks from your terminal.**
+
+> Release: `0.1.0` · Project maturity: early release (Alpha) · Runtime dependencies: none
+
+PulseCheck helps developers and operators run explicit, bounded HTTP/HTTPS checks against endpoints they own or are authorized to test. It reports reachability, success rate and response-header latency in a terminal table or JSON. It is designed for quick diagnostics and simple automation—not as a replacement for an always-on monitoring platform.
 
 ![CI Status](https://github.com/wisetiger9-hub/pulse-check/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)
@@ -6,6 +12,12 @@
 ![Dependencies](https://img.shields.io/badge/Dependencies-Zero-brightgreen)
 
 PulseCheck 是一个轻量级、零第三方依赖的 **HTTP/API 可用性与延迟监测工具**。它使用 Python 标准库和线程池，对一个或多个 HTTP/HTTPS 地址执行并发探测，并输出成功率、平均延迟、P95、最小/最大延迟以及失败原因。延迟从收到 HTTP 响应头时计量，不代表完整响应正文下载时间。
+
+## 适用场景
+
+- 发布前快速检查 API 或网站是否可访问。
+- 在脚本或 CI 任务中执行有限次数的健康探测。
+- 对多个明确指定的端点进行基础延迟比较。
 
 ## 功能特点
 
@@ -35,6 +47,7 @@ cd pulse-check
 
 ```bash
 python -m pip install .
+pulse-check --version
 pulse-check https://api.github.com
 ```
 
@@ -107,6 +120,16 @@ JSON 输出是一个数组，每个目标对应一个对象，字段包括 `url`
 | `-t, --timeout` | 5.0 | 每次请求超时秒数，必须大于 0 |
 | `--json` | 关闭 | 输出 JSON 格式结果 |
 
+## 退出码
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 所有目标均为 `HEALTHY` |
+| `1` | 至少一个目标为 `DEGRADED` 或 `DOWN` |
+| `2` | 命令行参数或输入校验错误 |
+
+可使用 `pulse-check --version` 查看版本，使用 `pulse-check --help` 查看完整参数。
+
 ## 运行测试
 
 测试包含模拟网络错误的单元测试，以及仅绑定本机回环地址（127.0.0.1）的真实 HTTP 集成测试；不会访问公网目标。
@@ -118,6 +141,10 @@ python -m unittest discover -s tests -v
 ```
 
 GitHub Actions 会在向 `main` 分支推送代码或提交 Pull Request 时自动运行测试。
+
+## 项目成熟度与已知限制
+
+当前版本为 `0.1.0 Alpha`。它具备可安装 CLI、基础探测、JSON 输出和自动化测试，但尚未提供持续调度、历史指标存储、告警通知、Web 控制台、用户/团队管理、SLA 报表或企业级支持。尚未进行第三方专业安全审计，也未完成跨平台和大规模负载验证。因此，不应将此版本宣传为经过全面验证的成熟商业监控平台，也不建议未经自身验收就用于关键生产环境。
 
 ## 项目范围与注意事项
 
