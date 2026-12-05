@@ -13,6 +13,7 @@ from pulse_check import (
     print_table,
     validate_options,
     validate_url,
+    main,
 )
 
 
@@ -66,6 +67,10 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             benchmark_url("https://example.com", 0, 1.0)
 
+    def test_rejects_excessive_count(self):
+        with self.assertRaises(ValueError):
+            validate_options(1001, 1.0)
+
 
 class TestProbeOnce(unittest.TestCase):
     @patch("pulse_check.urllib.request.build_opener")
@@ -109,6 +114,18 @@ class TestProbeOnce(unittest.TestCase):
         self.assertTrue(ok)
         self.assertGreaterEqual(elapsed, 0)
         self.assertIsNone(error)
+
+    @patch("pulse_check.urllib.request.build_opener")
+    def test_http_error_response_is_closed(self, mock_urlopen):
+        http_error = urllib.error.HTTPError(
+            "https://example.com", 503, "Service Unavailable", {}, None
+        )
+        with patch.object(http_error, "close", wraps=http_error.close) as close:
+            mock_urlopen.return_value.open.side_effect = http_error
+            ok, _, error = probe_once("https://example.com", 1.0)
+        self.assertFalse(ok)
+        self.assertIn("503", error)
+        close.assert_called_once()
 
     @patch("pulse_check.urllib.request.build_opener")
     def test_timeout_is_reported(self, mock_urlopen):
@@ -169,6 +186,30 @@ class TestPrintTable(unittest.TestCase):
         self.assertIn("12.0", output.getvalue())
         self.assertIn("28.0", output.getvalue())
 
+
+
+class TestCliExitStatus(unittest.TestCase):
+    @patch("pulse_check.benchmark_url")
+    @patch("pulse_check.print_table")
+    def test_returns_zero_when_all_targets_are_healthy(self, mock_print, mock_benchmark):
+        healthy = MagicMock()
+        healthy.status = "HEALTHY"
+        mock_benchmark.return_value = healthy
+        with patch("sys.argv", ["pulse_check.py", "https://example.com"]):
+            self.assertEqual(main(), 0)
+
+    @patch("pulse_check.benchmark_url")
+    @patch("pulse_check.print_table")
+    def test_returns_one_when_any_target_is_not_healthy(self, mock_print, mock_benchmark):
+        healthy = MagicMock()
+        healthy.status = "HEALTHY"
+        degraded = MagicMock()
+        degraded.status = "DEGRADED"
+        mock_benchmark.side_effect = [healthy, degraded]
+        with patch("sys.argv", [
+            "pulse_check.py", "https://example.com", "https://example.org"
+        ]):
+            self.assertEqual(main(), 1)
 
 
 class _LocalHandler(BaseHTTPRequestHandler):
