@@ -1,4 +1,5 @@
 import argparse
+import csv
 import http.client
 import json
 import math
@@ -9,11 +10,13 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 MAX_REQUESTS = 1000
+DEFAULT_EXPECTED_STATUSES = tuple(range(200, 400))
 
 
 @dataclass
@@ -36,7 +39,6 @@ def validate_url(url: str) -> None:
         raise ValueError("URL 不能为空")
     try:
         parsed = urllib.parse.urlsplit(url)
-        # 读取 port 可同时检查非法端口号。
         _ = parsed.port
     except ValueError as exc:
         raise ValueError("URL 格式无效") from exc
@@ -57,26 +59,64 @@ def validate_options(count: int, timeout: float) -> None:
         raise ValueError("超时时间必须是大于 0 的有限数字")
 
 
-def probe_once(url: str, timeout: float) -> Tuple[bool, float, Optional[str]]:
-    """执行一次 HTTP 探测，返回 (是否成功, 耗时毫秒, 失败原因)。"""
+def parse_expected_statuses(value: Optional[str]) -> Tuple[int, ...]:
+    """解析逗号分隔的精确 HTTP 状态码；未指定时沿用 200–399。"""
+    if value is None:
+        return DEFAULT_EXPECTED_STATUSES
+    try:
+        codes = tuple(sorted({int(part.strip()) for part in value.split(",")}))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("状态码必须是逗号分隔的整数，例如 200,201") from exc
+    if not codes or any(code < 100 or code > 599 for code in codes):
+        raise ValueError("HTTP 状态码必须在 100 到 599 之间")
+    return codes
+
+
+def load_urls_file(path: str) -> List[str]:
+    """从 UTF-8 文本文件读取明确列出的 URL；空行和 # 注释行会被忽略。"""
+    try:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError) as exc:
+        raise ValueError("无法读取 URL 文件 {!r}: {}".format(path, exc)) from exc
+    urls = []
+    for line_number, raw_line in enumerate(lines, start=1):
+        url = raw_line.strip()
+        if not url or url.startswith("#"):
+            continue
+        try:
+            validate_url(url)
+        except ValueError as exc:
+            raise ValueError("URL 文件第 {} 行无效: {}".format(line_number, exc)) from exc
+        urls.append(url)
+    if not urls:
+        raise ValueError("URL 文件中没有可用的 URL")
+    return urls
+
+
+def probe_once(
+    url: str,
+    timeout: float,
+    expected_statuses: Tuple[int, ...] = DEFAULT_EXPECTED_STATUSES,
+) -> Tuple[bool, float, Optional[str]]:
+    """执行一次 HTTP 探测；仅将配置中明确接受的状态码视为成功。"""
     start = time.perf_counter()
     try:
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "PulseCheck/1.0"},
+            headers={"User-Agent": "PulseCheck/0.2.0"},
             method="GET",
         )
-        # 不自动跟随重定向，避免探测请求访问用户未输入的其他主机。
+        # 不自动跟随重定向，避免请求访问用户未明确提供的其他地址。
         opener = urllib.request.build_opener(_NoRedirectHandler)
         with opener.open(req, timeout=timeout) as resp:
             elapsed_ms = (time.perf_counter() - start) * 1000
-            if 200 <= resp.status < 400:
+            if resp.status in expected_statuses:
                 return True, elapsed_ms, None
-            return False, elapsed_ms, "HTTP {}".format(resp.status)
+            return False, elapsed_ms, "HTTP {}（未在预期状态码中）".format(resp.status)
     except urllib.error.HTTPError as exc:
         elapsed_ms = (time.perf_counter() - start) * 1000
         try:
-            if 300 <= exc.code < 400:
+            if exc.code in expected_statuses:
                 return True, elapsed_ms, None
             return False, elapsed_ms, "HTTP {} {}".format(exc.code, exc.reason)
         finally:
@@ -89,7 +129,7 @@ def probe_once(url: str, timeout: float) -> Tuple[bool, float, Optional[str]]:
         else:
             message = "网络错误: {}".format(reason)
         return False, elapsed_ms, message
-    except (TimeoutError,):
+    except TimeoutError:
         elapsed_ms = (time.perf_counter() - start) * 1000
         return False, elapsed_ms, "请求超时"
     except (OSError, ValueError, http.client.HTTPException) as exc:
@@ -113,17 +153,30 @@ def calculate_p95(latencies: List[float]) -> float:
     return sorted_vals[index]
 
 
-def benchmark_url(url: str, count: int, timeout: float) -> EndpointReport:
-    """对单个目标执行并发探测，并仅用成功请求计算延迟指标。"""
+def benchmark_url(
+    url: str,
+    count: int,
+    timeout: float,
+    expected_statuses: Tuple[int, ...] = DEFAULT_EXPECTED_STATUSES,
+) -> EndpointReport:
+    """对单个目标执行有界并发探测，并仅用成功请求计算延迟指标。"""
     validate_options(count, timeout)
     validate_url(url)
+    if not expected_statuses or any(
+        isinstance(code, bool) or not isinstance(code, int) or not 100 <= code <= 599
+        for code in expected_statuses
+    ):
+        raise ValueError("预期 HTTP 状态码必须是 100 到 599 之间的整数")
 
     latencies: List[float] = []
     errors: List[str] = []
     successes = 0
 
     with ThreadPoolExecutor(max_workers=min(count, 10)) as pool:
-        futures = [pool.submit(probe_once, url, timeout) for _ in range(count)]
+        futures = [
+            pool.submit(probe_once, url, timeout, expected_statuses)
+            for _ in range(count)
+        ]
         for future in as_completed(futures):
             ok, ms, error = future.result()
             if ok:
@@ -180,8 +233,23 @@ def print_table(reports: List[EndpointReport]) -> None:
             f"{min_str:<10} {max_str:<10} {report.url}"
         )
         for error in report.errors:
-            print(f"    Error: {error}")
+            print("    Error: {}".format(error))
     print()
+
+
+def export_csv(reports: List[EndpointReport], path: str) -> None:
+    """导出 UTF-8 BOM CSV，便于 Excel 正确识别中文。"""
+    fieldnames = [
+        "url", "requests", "success_rate", "avg_ms", "p95_ms",
+        "min_ms", "max_ms", "status", "failed_requests", "errors",
+    ]
+    with open(path, "w", newline="", encoding="utf-8-sig") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
+        writer.writeheader()
+        for report in reports:
+            row = asdict(report)
+            row["errors"] = " | ".join(report.errors)
+            writer.writerow(row)
 
 
 def main() -> int:
@@ -192,8 +260,12 @@ def main() -> int:
         "--version", action="version", version="PulseCheck {}".format(__version__),
     )
     parser.add_argument(
-        "urls", nargs="+",
+        "urls", nargs="*",
         help="需要监测的一个或多个 URL（例如 https://api.github.com）",
+    )
+    parser.add_argument(
+        "-f", "--file",
+        help="从 UTF-8 文本文件批量读取 URL（每行一个，支持 # 注释）",
     )
     parser.add_argument(
         "-n", "--count", type=int, default=5,
@@ -207,18 +279,32 @@ def main() -> int:
         "--json", action="store_true",
         help="以 JSON 格式输出结构化结果",
     )
+    parser.add_argument(
+        "--csv", nargs="?", const="pulsecheck-report.csv", metavar="FILE",
+        help="导出 CSV 报告（默认文件名 pulsecheck-report.csv）",
+    )
+    parser.add_argument(
+        "--expected-status",
+        help="成功状态码白名单，逗号分隔，例如 200,201；默认接受 200–399",
+    )
     args = parser.parse_args()
 
     try:
         validate_options(args.count, args.timeout)
-        for url in args.urls:
+        expected_statuses = parse_expected_statuses(args.expected_status)
+        if args.file and args.urls:
+            raise ValueError("请使用位置参数 URL 或 -f/--file，不能同时指定")
+        urls = load_urls_file(args.file) if args.file else args.urls
+        if not urls:
+            raise ValueError("请至少提供一个 URL，或使用 -f/--file 指定 URL 文件")
+        for url in urls:
             validate_url(url)
     except ValueError as exc:
         parser.error(str(exc))
 
     reports = [
-        benchmark_url(url, args.count, args.timeout)
-        for url in args.urls
+        benchmark_url(url, args.count, args.timeout, expected_statuses)
+        for url in urls
     ]
 
     if args.json:
@@ -230,7 +316,13 @@ def main() -> int:
     else:
         print_table(reports)
 
-    # 让 CI、Shell 和其他自动化程序能可靠判断监测结果。
+    if args.csv:
+        try:
+            export_csv(reports, args.csv)
+        except OSError as exc:
+            parser.error("无法写入 CSV 文件: {}".format(exc))
+        print("CSV report saved to: {}".format(args.csv))
+
     return 0 if all(report.status == "HEALTHY" for report in reports) else 1
 
 
