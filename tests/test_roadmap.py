@@ -132,5 +132,49 @@ class TestCsvExport(unittest.TestCase):
         self.assertEqual(rows, [])
 
 
+
+class TestCliRoadmapOptions(unittest.TestCase):
+    @patch("pulse_check.benchmark_url")
+    @patch("pulse_check.print_table")
+    def test_file_input_and_custom_status_are_passed_to_probe(
+        self, mock_print, mock_benchmark
+    ):
+        mock_benchmark.return_value = EndpointReport(
+            url="https://example.com", requests=1, success_rate=100.0,
+            avg_ms=1.0, p95_ms=1.0, min_ms=1.0, max_ms=1.0,
+            status="HEALTHY", failed_requests=0, errors=[],
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            urls_path = Path(temp_dir) / "urls.txt"
+            urls_path.write_text("https://example.com\\n", encoding="utf-8")
+            with patch("sys.argv", [
+                "pulse-check", "-f", str(urls_path), "--expected-status", "200,201"
+            ]):
+                from pulse_check import main
+                self.assertEqual(main(), 0)
+        mock_benchmark.assert_called_once_with(
+            "https://example.com", 5, 5.0, (200, 201)
+        )
+
+    @patch("pulse_check.benchmark_url")
+    @patch("pulse_check.print_table")
+    def test_csv_option_writes_requested_file(self, mock_print, mock_benchmark):
+        mock_benchmark.return_value = EndpointReport(
+            url="https://example.com", requests=1, success_rate=100.0,
+            avg_ms=1.0, p95_ms=1.0, min_ms=1.0, max_ms=1.0,
+            status="HEALTHY", failed_requests=0, errors=[],
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            csv_path = str(Path(temp_dir) / "result.csv")
+            with patch("sys.argv", [
+                "pulse-check", "https://example.com", "--csv", csv_path
+            ]):
+                from pulse_check import main
+                self.assertEqual(main(), 0)
+            self.assertTrue(Path(csv_path).is_file())
+            self.assertIn("https://example.com", Path(csv_path).read_text(encoding="utf-8-sig"))
+
+
 if __name__ == "__main__":
     unittest.main()
+
