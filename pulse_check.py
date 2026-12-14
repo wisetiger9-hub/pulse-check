@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 
-__version__ = "0.2.0"
+__version__ = "1.1.0"
 MAX_REQUESTS = 1000
 DEFAULT_EXPECTED_STATUSES = tuple(range(200, 400))
 
@@ -103,7 +103,7 @@ def probe_once(
     try:
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "PulseCheck/0.2.0"},
+            headers={"User-Agent": "PulseCheck/1.1.0"},
             method="GET",
         )
         # 不自动跟随重定向，避免请求访问用户未明确提供的其他地址。

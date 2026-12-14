@@ -2,7 +2,7 @@
 
 **Lightweight HTTP/API availability and latency checks from your terminal.**
 
-> Release: `0.2.0` · Project maturity: Alpha · Runtime dependencies: none
+> Release: `1.1.0` · Project maturity: Alpha · Runtime dependencies: none
 
 PulseCheck is a small command-line utility for checking explicitly supplied HTTP/HTTPS endpoints that you own or are authorized to test. It reports reachability, success rate, response-header latency, and failure reasons. Results can be viewed in the terminal or exported as JSON/CSV.
 
