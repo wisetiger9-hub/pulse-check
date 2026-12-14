@@ -111,7 +111,7 @@ class TestCsvExport(unittest.TestCase):
             path = Path(temp_dir) / "report.csv"
             export_csv([report], str(path))
             raw = path.read_bytes()
-            self.assertTrue(raw.startswith(b"\\xef\\xbb\\xbf"))
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
             with path.open(encoding="utf-8-sig", newline="") as csv_file:
                 rows = list(csv.DictReader(csv_file))
         self.assertEqual(len(rows), 1)
@@ -146,7 +146,7 @@ class TestCliRoadmapOptions(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as temp_dir:
             urls_path = Path(temp_dir) / "urls.txt"
-            urls_path.write_text("https://example.com\\n", encoding="utf-8")
+            urls_path.write_text("https://example.com\n", encoding="utf-8")
             with patch("sys.argv", [
                 "pulse-check", "-f", str(urls_path), "--expected-status", "200,201"
             ]):
