@@ -196,7 +196,7 @@ class TestCliVersion(unittest.TestCase):
                 with self.assertRaises(SystemExit) as exc:
                     main()
         self.assertEqual(exc.exception.code, 0)
-        self.assertIn("PulseCheck 0.1.0", output.getvalue())
+        self.assertIn("PulseCheck 0.2.0", output.getvalue())
 
 
 class TestCliExitStatus(unittest.TestCase):
