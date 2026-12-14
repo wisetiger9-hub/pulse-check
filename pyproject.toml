@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pulse-check"
-version = "0.1.0"
+version = "0.2.0"
 description = "Bounded HTTP/HTTPS availability and latency checks from the command line"
 readme = "README.md"
 requires-python = ">=3.10"
